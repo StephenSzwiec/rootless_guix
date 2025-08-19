@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GXROOT="${GXROOT:-$HOME/guix-home}"
+SOCK="/var/run/daemon-sock"
+
+# Wait for the host-side file that corresponds to SOCK_IN
+for _ in {1..50}; do [[ -S "$GXROOT/run/daemon-sock" ]] && break; sleep 0.1; done
+[[ -S "$GXROOT/run/daemon-sock" ]] || { echo "gx: daemon socket not found"; exit 1; }
+host_bin_dir="$(find "$GXROOT/gnu/store" -maxdepth 1 -type d -name '*-guix-*' -exec echo {} \; | head -n1)"
+store_item=$(basename "$(dirname "$host_bin_dir")")
+inside_guix="/gnu/store/${store_item}/bin/guix"
+
+exec /usr/bin/bwrap \
+  --unshare-user --uid 0 --gid 0 \
+  --dev-bind /dev /dev \
+  --proc /proc \
+  --ro-bind /bin /bin \
+  --ro-bind /usr /usr \
+  --ro-bind /lib /lib \
+  --ro-bind /lib64 /lib64 \
+  --ro-bind /etc /etc \
+  --bind "$GXROOT/gnu/store" /gnu/store \
+  --bind "$GXROOT/var/guix"  /var/guix \
+  --bind "$GXROOT/run"       /var/run \
+  --bind "$GXROOT/channels"  /channels \
+  --bind "$GXROOT/profiles"  /profiles \
+  --tmpfs /tmp \
+  --setenv GUIX_DAEMON_SOCKET "unix://$SOCK" \
+  --setenv GUIX_STATE_DIRECTORY "$GXROOT/var" \
+  --setenv GUIX_LOG_DIRECTORY  "$GXROOT/var/log" \
+  --setenv GUIX_LOCPATH "" \
+  -- "$inside_guix" "$@" 

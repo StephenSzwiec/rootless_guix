@@ -1,0 +1,17 @@
+[Unit]
+Description=Guix Daemon (Rootless)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=GXROOT=%h/guix-home
+ExecStartPre=/usr/bin/mkdir -p %h/guix-home/run %h/guix-home/var/guix %h/guix-home/var/log
+ExecStart=%h/.local/bin/guixd-user
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+KillMode=process
+[Install]
+WantedBy=default.target

@@ -1,0 +1,33 @@
+#!/bin/bash 
+set -euo pipefail 
+
+# set up paths and directories
+GXROOT="$HOME/guix-home"
+SOCK_IN="/var/run/daemon-sock"
+# make sure the necessary directories exist
+mkdir -p "$GXROOT/run" "$GXROOT/var/guix" "$GXROOT/var/log"
+host_bin_dir="$(find "$GXROOT/gnu/store" -type d -name "*-guix-*" -exec echo {}/bin \; | head -n1)"
+store_item=$(basename "$(dirname "$host_bin_dir")")
+inside_daemon="/gnu/store/${store_item}/bin/guix-daemon"
+# clean up any stale socket
+rm "$SOCK_IN"
+
+# bubblewrap to isolate the guix-daemon
+/usr/bin/bwrap \
+  --unshare-user --uid 0 --gid 0 \
+  --dev-bind /dev /dev \
+  --proc /proc \
+  --ro-bind /bin /bin \
+  --ro-bind /usr /usr \
+  --ro-bind /lib /lib \
+  --ro-bind /lib64 /lib64 \
+  --ro-bind /etc /etc \
+  --bind "$GXROOT/gnu/store" /gnu/store \
+  --bind "$GXROOT/var/guix"  /var/guix \
+  --bind "$GXROOT/run"       /var/run \
+  --tmpfs /tmp \
+  --die-with-parent \
+  -- "$inside_daemon" \
+       --listen="$SOCK_IN" \
+       --disable-chroot \
+       --max-jobs=2 --cores=0 &
